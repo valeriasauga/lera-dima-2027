@@ -30,10 +30,11 @@
  height:100%!important; max-width:none!important; max-height:none!important;
  margin:0!important; padding:0!important; border:0!important; object-fit:fill!important;
  pointer-events:none!important; z-index:10!important; display:block!important; }
-.light-paper-painted .rsvp-section .rsvp-field,
-.light-paper-painted #confirmare input:not([name="website"]),
-.light-paper-painted #confirmare textarea,
-.light-paper-painted #confirmare select { position:relative; z-index:12; }
+/* Paint unfocused fields together with the stationery. A native text
+   control rises above the raster only while being edited, preserving the
+   keyboard, caret, selection, autofill and contrast in forced-dark browsers. */
+.light-paper-painted #confirmare input:not([name="website"]):not([type="radio"]):focus,
+.light-paper-painted #confirmare textarea:focus { position:relative; z-index:12; }
 .light-paper-mode #invitation a:focus-visible,
 .light-paper-mode #invitation button:focus-visible { position:relative; z-index:12; }
 .light-paper-mode #invitation .light-paper-image[hidden] { display:none!important; }
@@ -359,6 +360,64 @@
       }
     }
     for(const el of section.querySelectorAll(".photo-frame,.action-button,.choice,#rsvpStatus,.date-lockup span,.venue-date span,.countdown>div"))rectangle(el);
+
+    // Form controls remain native and interactive in the DOM. Their idle
+    // appearance is printed on the same light paper image as the labels.
+    function paintField(el) {
+      if(!valid(el))return;
+      const b=box(el),s=getComputedStyle(el);
+      if(b.w<1||b.h<1)return;
+      const focused=document.activeElement===el;
+      if(el.type==="radio"){
+        const x=b.x+b.w/2,y=b.y+b.h/2,r=Math.min(b.w,b.h)/2-.8;
+        ctx.save();ctx.fillStyle="#fffdfb";ctx.strokeStyle=focused?"#925667":"#ba8b99";ctx.lineWidth=focused?1.8:1.2;
+        ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+        if(el.checked){
+          ctx.fillStyle="#92576a";ctx.beginPath();ctx.arc(x,y,Math.max(3,r*.55),0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();return;
+      }
+      const border=focused?"#925667":"#dcc2c7",radius=3;
+      ctx.save();ctx.fillStyle="#fffdfb";ctx.strokeStyle=border;ctx.lineWidth=focused?1.5:1;
+      ctx.beginPath();
+      if(ctx.roundRect)ctx.roundRect(b.x+.5,b.y+.5,b.w-1,b.h-1,radius);else ctx.rect(b.x+.5,b.y+.5,b.w-1,b.h-1);
+      ctx.fill();ctx.stroke();
+      const pLeft=parseFloat(s.paddingLeft)||12,pRight=parseFloat(s.paddingRight)||12;
+      const pTop=parseFloat(s.paddingTop)||12;
+      const left=b.x+pLeft, top=b.y+pTop, right=b.x+b.w-pRight;
+      const fontSize=parseFloat(s.fontSize)||16,lineHeight=parseFloat(s.lineHeight)||fontSize*1.35;
+      ctx.font=(s.fontWeight||"400")+" "+fontSize+"px "+s.fontFamily;
+      ctx.textAlign="left";ctx.textBaseline="top";
+      const hasValue=el.tagName==="SELECT" || el.value.length>0;
+      const value=el.tagName==="SELECT"?(el.selectedOptions[0]?.textContent||""):(el.value||el.placeholder||"");
+      ctx.fillStyle=hasValue?"#5e4750":"#826b74";
+      ctx.save();ctx.beginPath();ctx.rect(left,top,Math.max(0,right-left-(el.tagName==="SELECT"?22:0)),Math.max(0,b.h-pTop-4));ctx.clip();
+      if(el.tagName==="TEXTAREA"){
+        let y=top;for(const paragraph of value.split(/\r?\n/)){
+          let line="";
+          for(const word of paragraph.split(/\s+/)){
+            const next=line?line+" "+word:word;
+            if(line&&ctx.measureText(next).width>right-left){ctx.fillText(line,left,y);y+=lineHeight;line=word;}
+            else line=next;
+          }
+          ctx.fillText(line,left,y);y+=lineHeight;
+          if(y>b.y+b.h)break;
+        }
+      }else{
+        const y=b.y+(b.h-fontSize)/2;
+        ctx.fillText(value,left,y);
+      }
+      ctx.restore();
+      if(el.tagName==="SELECT"){
+        ctx.strokeStyle="#8d5565";ctx.lineWidth=1.6;ctx.beginPath();
+        ctx.moveTo(b.x+b.w-25,b.y+b.h/2-3);ctx.lineTo(b.x+b.w-20,b.y+b.h/2+2);ctx.lineTo(b.x+b.w-15,b.y+b.h/2-3);ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if(section.id==="confirmare"){
+      for(const field of section.querySelectorAll('input:not([name="website"]),textarea,select'))paintField(field);
+    }
+
     for(const el of section.querySelectorAll("img:not(.art):not(.light-paper-image)"))photo(el);
     // Browser layout supplies the exact text position (including line breaks).
     // We paint it into the same opaque image as the paper, avoiding recoloring
@@ -431,7 +490,7 @@
   }else window.addEventListener("resize",()=>queue(),{passive:true});
   for(const image of main.querySelectorAll("img"))if(!image.complete)image.addEventListener("load",()=>queue(image.closest("section,footer")),{once:true});
   if(document.fonts?.ready)document.fonts.ready.then(()=>queue());
-  form.addEventListener("change",()=>queue(document.getElementById("confirmare")));
+  for(const event of ["change","input","focusin","focusout"]) form.addEventListener(event,()=>queue(document.getElementById("confirmare")));
   new MutationObserver(()=>queue(document.getElementById("confirmare"))).observe(form,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","disabled","class","aria-checked"]});
   const countdown=document.getElementById("countdown").closest("section");
   setInterval(()=>{
