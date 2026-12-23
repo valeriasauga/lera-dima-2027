@@ -2,6 +2,13 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<style>
+:root { color-scheme: only light; }
+.browser-color-help { max-width: 290px; font: 400 14px/1.45 system-ui, sans-serif; text-align:center; }
+.browser-color-help summary { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.browser-color-help p { margin: 6px 0 0; }
+</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#f8eeeb">
@@ -54,6 +61,10 @@
     </div>
     <button class="open-button" id="openButton">Deschide invitația <span aria-hidden="true">♡</span></button>
     <p class="opening-note">Cu drag, pentru tine.</p>
+    <details id="browserColorHelp" class="browser-color-help" hidden>
+      <summary>Culorile par prea închise?</summary>
+      <p>În Samsung Internet, dezactivează tema întunecată pentru paginile web din setările browserului sau deschide invitația în Google Chrome.</p>
+    </details>
   </div>
 </section>
 <main id="invitation" hidden>
@@ -141,5 +152,8 @@
     <p class="music-credit">Muzică: <a href="https://pixabay.com/music/wedding-gentle-romantic-piano-600952/" target="_blank" rel="noopener noreferrer">Gentle Romantic Piano — Art Roseman</a></p>
   </footer>
 </main>
+<script>
+if (/SamsungBrowser/i.test(navigator.userAgent)) document.getElementById("browserColorHelp").hidden = false;
+</script>
 </body>
 </html>
