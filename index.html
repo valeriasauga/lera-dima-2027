@@ -8,6 +8,19 @@
 .browser-color-help { max-width: 290px; font: 400 14px/1.45 system-ui, sans-serif; text-align:center; }
 .browser-color-help summary { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .browser-color-help p { margin: 6px 0 0; }
+
+/* Samsung Internet may forcibly recolor HTML/CSS. A raster cover keeps the
+   original stationery palette together as a single photographed surface. */
+.light-cover-ready #opening { display:block; padding:0; background:none; }
+.light-cover-ready #opening::before, .light-cover-ready .opening-glow { display:none; }
+.light-cover-ready .opening-inner { width:100%; min-height:100svh; display:block; }
+.light-cover-ready .opening-inner > :not(.light-cover) { display:none !important; }
+.light-cover { display:block; width:100%; margin:0; padding:0; border:0; background:transparent; }
+.light-cover img { display:block; width:100%; height:auto; }
+.light-cover:focus-visible { outline-offset:-6px; }
+.opening.opening-now .light-cover { pointer-events:none; animation: cover-reveal 1.65s ease both; }
+@keyframes cover-reveal { 0%,12% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(1.035); } }
+
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -40,6 +53,7 @@
 <section class="opening" id="opening" aria-label="Deschide invitația">
   <div class="opening-glow"></div>
   <div class="opening-inner">
+    <button class="light-cover" id="lightCoverButton" type="button" aria-label="Lera și Dima, 5 noiembrie 2027 — Deschide invitația" hidden><img id="lightCoverImage" alt=""></button>
     <p class="eyebrow intro-date">05 · 11 · 2027</p>
     <h1 class="opening-title">Lera <i>&amp;</i> Dima</h1>
     <div class="envelope-stage" id="envelope-stage">
@@ -153,7 +167,89 @@
   </footer>
 </main>
 <script>
-if (/SamsungBrowser/i.test(navigator.userAgent)) document.getElementById("browserColorHelp").hidden = false;
+
+(() => {
+  const samsung = /SamsungBrowser/i.test(navigator.userAgent);
+  const forced = new URLSearchParams(location.search).get("light") === "1";
+  if (!samsung && !forced) return;
+  const help = document.getElementById("browserColorHelp");
+  if (samsung) help.hidden = false;
+  const cover = document.getElementById("lightCoverButton");
+  const coverImg = document.getElementById("lightCoverImage");
+  const original = document.getElementById("openButton");
+  const source = new Image();
+  let ready = false, pending = 0, lastSize = "";
+  cover.addEventListener("click", () => original.click());
+  document.getElementById("replay").addEventListener("click", () => {
+    if (ready) requestAnimationFrame(() => cover.focus({preventScroll:true}));
+  });
+  function render() {
+    // All colors and lettering are rendered into one opaque bitmap, not
+    // CSS backgrounds/text that forced-dark browsers can reinterpret.
+    const W = Math.max(280, document.documentElement.clientWidth);
+    const H = Math.max(560, window.innerHeight);
+    const size = W + "x" + H;
+    if (size === lastSize) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+    const ctx = canvas.getContext("2d", {alpha:false});
+    if (!ctx) return;
+    ctx.scale(dpr,dpr);
+    const gradient = ctx.createRadialGradient(W/2,H*.38,0,W/2,H*.45,Math.max(W,H)*.8);
+    gradient.addColorStop(0,"#fffdfa"); gradient.addColorStop(.65,"#f8eeeb"); gradient.addColorStop(1,"#e8cfd0");
+    ctx.fillStyle = gradient; ctx.fillRect(0,0,W,H);
+    const sw = Math.min(W*.87,350,(H-242)*344/466);
+    const sh = sw*466/344;
+    const titleSize = Math.min(60, Math.max(40,W*.128));
+    const total = 22+10+titleSize+26+sh+25+50+14+20;
+    let y = Math.max(12,(H-total)/2);
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.font = "500 12px system-ui, sans-serif"; ctx.fillStyle = "#8d5565";
+    ctx.fillText("0 5   ·   1 1   ·   2 0 2 7",W/2,y+2);
+    y += 32;
+    const parts = [["Lera ","#785b4d",""],["&","#ad7a83","italic "],[" Dima","#785b4d",""]];
+    const widths = parts.map(p=>{ctx.font=p[2]+"400 "+titleSize+"px Georgia, serif";return ctx.measureText(p[0]).width;});
+    let x = (W-widths.reduce((a,b)=>a+b,0))/2;
+    ctx.textAlign="left";
+    parts.forEach((p,i)=>{ctx.font=p[2]+"400 "+titleSize+"px Georgia, serif";ctx.fillStyle=p[1];ctx.fillText(p[0],x,y);x+=widths[i];});
+    y += titleSize+26;
+    // The existing sharing artwork includes the approved exact envelope,
+    // wax seal, pink ribbon and bouquet. Draw that portion at native ratio.
+    ctx.save();ctx.shadowColor="#46302730";ctx.shadowOffsetY=12;ctx.shadowBlur=22;
+    ctx.fillStyle="#fffdfa";ctx.fillRect((W-sw)/2,y,sw,sh);
+    ctx.restore();
+    ctx.drawImage(source,714,84,344,466,(W-sw)/2,y,sw,sh);
+    y += sh+25;
+    const bw = Math.min(240,W-36), bx=(W-bw)/2;
+    ctx.save();ctx.shadowColor="#7f465d21";ctx.shadowOffsetY=4;ctx.shadowBlur=12;
+    ctx.fillStyle="#8d5565";ctx.fillRect(bx,y,bw,50);ctx.restore();
+    ctx.strokeStyle="#be8696";ctx.strokeRect(bx+.5,y+.5,bw-1,49);
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillStyle="#ffffff";ctx.font="600 15px system-ui, sans-serif";
+    ctx.fillText("Deschide invitația  ♡", W/2, y+25);
+    y += 64;
+    ctx.font="italic 17px Georgia, serif";ctx.fillStyle="#82665c";ctx.textBaseline="top";
+    ctx.fillText("Cu drag, pentru tine.", W/2, y);
+    const data = canvas.toDataURL("image/jpeg",.95);
+    coverImg.onload = () => {
+      lastSize=size;
+      ready=true; cover.hidden=false; help.hidden=true;
+      document.documentElement.classList.add("light-cover-ready");
+    };
+    coverImg.src = data;
+  }
+  source.onload = () => {
+    try {render();} catch (e) { /* Keep original working cover if rendering is unavailable. */ }
+  };
+  source.src = "assets/invitatie-preview.jpg";
+  window.addEventListener("resize", () => {
+    if (!source.complete || !source.naturalWidth) return;
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => { try {render();} catch(e) {} });
+  }, {passive:true});
+})();
+
 </script>
 </body>
 </html>
