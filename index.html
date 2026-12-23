@@ -21,6 +21,23 @@
 .opening.opening-now .light-cover { pointer-events:none; animation: cover-reveal 1.65s ease both; }
 @keyframes cover-reveal { 0%,12% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(1.035); } }
 
+
+/* The Samsung-compatible paper is a raster layer. Keep the semantic HTML and
+   actual controls underneath, so links, calendar, RSVP and accessibility work. */
+.light-paper-mode #invitation > section,
+.light-paper-mode #invitation > footer { position:relative; isolation:isolate; }
+.light-paper-image { position:absolute!important; inset:0!important; width:100%!important;
+ height:100%!important; max-width:none!important; max-height:none!important;
+ margin:0!important; padding:0!important; border:0!important; object-fit:fill!important;
+ pointer-events:none!important; z-index:10!important; display:block!important; }
+.light-paper-painted .rsvp-section .rsvp-field,
+.light-paper-painted #confirmare input:not([name="website"]),
+.light-paper-painted #confirmare textarea,
+.light-paper-painted #confirmare select { position:relative; z-index:12; }
+.light-paper-mode #invitation a:focus-visible,
+.light-paper-mode #invitation button:focus-visible { position:relative; z-index:12; }
+.light-paper-mode #invitation .light-paper-image[hidden] { display:none!important; }
+
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -248,6 +265,186 @@
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(() => { try {render();} catch(e) {} });
   }, {passive:true});
+})();
+
+</script>
+<script>
+
+(() => {
+  if (!/SamsungBrowser/i.test(navigator.userAgent) && new URLSearchParams(location.search).get("light") !== "1") return;
+  const root = document.documentElement, main = document.getElementById("invitation");
+  root.classList.add("light-paper-mode");
+  const sections = Array.from(main.children).filter(el=>el.matches("section,footer"));
+  const form = document.getElementById("rsvpForm");
+  const painted = new Map(), pending = new Set();
+  const colors = new Map([
+    ["welcome","#fffdfa"], ["poem","#fdf5f6"], ["locatie","#fffdfa"], ["confirmare","#f7edef"]
+  ]);
+  let frame=0;
+  const isTransparent = col => !col || col==="transparent" || /rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(col);
+  function paint(section) {
+    if(main.hidden || !section.isConnected) return;
+    const rect=section.getBoundingClientRect();
+    const W=rect.width, H=rect.height;
+    if(W<1||H<1) return;
+    const scale=Math.min(2,window.devicePixelRatio||1,Math.sqrt(4500000/(W*H)));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(W*scale)); canvas.height=Math.max(1,Math.round(H*scale));
+    const ctx=canvas.getContext("2d",{alpha:false}); if(!ctx)return;
+    ctx.scale(canvas.width/W,canvas.height/H);
+    const rel=r=>({x:r.left-rect.left,y:r.top-rect.top,w:r.width,h:r.height});
+    const box=el=>rel(el.getBoundingClientRect());
+    ctx.fillStyle=section.classList.contains("countdown-section")?"#f3e1e4":colors.get(section.id)||"#fffdfa";
+    if(section.id==="poem"){
+      const g=ctx.createLinearGradient(0,0,W,H);
+      g.addColorStop(0,"#fffdfa");g.addColorStop(.65,"#fdf5f6");g.addColorStop(1,"#fffdfa");
+      ctx.fillStyle=g;
+    }
+    ctx.fillRect(0,0,W,H);
+    ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
+    const valid=el=>{
+      if(!el||el.closest(".light-paper-image,.sr-only,.rsvp-trap,[hidden]"))return false;
+      const s=getComputedStyle(el);return s.display!=="none"&&s.visibility!=="hidden";
+    };
+    function photo(el) {
+      if(!valid(el)||!el.complete||!el.naturalWidth||!el.naturalHeight)return;
+      const s=getComputedStyle(el),b=box(el);
+      const w=parseFloat(s.width)||b.w,h=parseFloat(s.height)||b.h;
+      if(w<=0||h<=0)return;
+      ctx.save();
+      ctx.globalAlpha=Math.max(0,Math.min(1,parseFloat(s.opacity)||0));
+      ctx.translate(b.x+b.w/2,b.y+b.h/2);
+      if(s.transform&&s.transform!=="none"){
+        try{const m=new DOMMatrix(s.transform);ctx.transform(m.a,m.b,m.c,m.d,0,0);}catch{}
+      }
+      if(s.objectFit==="cover"||s.objectFit==="contain"){
+        const fit=s.objectFit==="cover"?Math.max(w/el.naturalWidth,h/el.naturalHeight):Math.min(w/el.naturalWidth,h/el.naturalHeight);
+        const dw=el.naturalWidth*fit,dh=el.naturalHeight*fit;
+        const positions=(s.objectPosition||"50% 50%").split(" ");
+        const xp=(parseFloat(positions[0])||50)/100,yp=(parseFloat(positions[1])||50)/100;
+        ctx.beginPath();ctx.rect(-w/2,-h/2,w,h);ctx.clip();
+        ctx.drawImage(el,-w/2+(w-dw)*xp,-h/2+(h-dh)*yp,dw,dh);
+      }else ctx.drawImage(el,-w/2,-h/2,w,h);
+      ctx.restore();
+    }
+    // Print the original decorative assets behind the stationery text.
+    for(const el of section.querySelectorAll("img.art"))photo(el);
+    if(section.id==="poem"){
+      const art=document.querySelector("#welcome .top-right");
+      if(art?.complete&&art.naturalWidth){
+        ctx.save();ctx.globalAlpha=.12;const w=W*.65;
+        ctx.drawImage(art,-W*.15,H*.42,w,w*art.naturalHeight/art.naturalWidth);ctx.restore();
+      }
+    }
+    function rectangle(el) {
+      if(!valid(el)||el.matches("input,textarea,select,option,img")) return;
+      const s=getComputedStyle(el),b=box(el);
+      if(b.w<1||b.h<1)return;
+      const background=s.backgroundColor;
+      const borderWidth=parseFloat(s.borderTopWidth)||0;
+      const borderRadius=Math.min(b.w/2,b.h/2,parseFloat(s.borderTopLeftRadius)||0);
+      if(!isTransparent(background)){
+        ctx.fillStyle=background;ctx.beginPath();
+        if(ctx.roundRect)ctx.roundRect(b.x,b.y,b.w,b.h,borderRadius);else ctx.rect(b.x,b.y,b.w,b.h);
+        ctx.fill();
+      }
+      if(borderWidth>0&&!isTransparent(s.borderTopColor)){
+        ctx.lineWidth=borderWidth;ctx.strokeStyle=s.borderTopColor;ctx.beginPath();
+        if(ctx.roundRect)ctx.roundRect(b.x+borderWidth/2,b.y+borderWidth/2,Math.max(0,b.w-borderWidth),Math.max(0,b.h-borderWidth),borderRadius);
+        else ctx.rect(b.x+.5,b.y+.5,b.w-1,b.h-1);
+        ctx.stroke();
+      }else if(parseFloat(s.borderLeftWidth)>0&&!isTransparent(s.borderLeftColor)){
+        ctx.lineWidth=parseFloat(s.borderLeftWidth);ctx.strokeStyle=s.borderLeftColor;
+        ctx.beginPath();ctx.moveTo(b.x+ctx.lineWidth/2,b.y);ctx.lineTo(b.x+ctx.lineWidth/2,b.y+b.h);ctx.stroke();
+      }
+    }
+    for(const el of section.querySelectorAll(".photo-frame,.action-button,.choice,#rsvpStatus,.date-lockup span,.venue-date span,.countdown>div"))rectangle(el);
+    for(const el of section.querySelectorAll("img:not(.art):not(.light-paper-image)"))photo(el);
+    // Browser layout supplies the exact text position (including line breaks).
+    // We paint it into the same opaque image as the paper, avoiding recoloring
+    // of HTML text or backgrounds by the browser's forced dark mode.
+    const tree=document.createTreeWalker(section,NodeFilter.SHOW_TEXT);
+    const range=document.createRange();
+    for(let node=tree.nextNode();node;node=tree.nextNode()){
+      const el=node.parentElement;
+      if(!valid(el)||el.closest("input,textarea,select,option,script,style"))continue;
+      const style=getComputedStyle(el), value=node.nodeValue||"";
+      if(!value.trim()||style.fontSize==="0px"||isTransparent(style.color))continue;
+      const fontSize=parseFloat(style.fontSize)||16;
+      ctx.font=(style.fontStyle||"normal")+" "+(style.fontWeight||"400")+" "+fontSize+"px "+style.fontFamily;
+      ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.fillStyle=style.color;
+      const transformText=t=>style.textTransform==="uppercase"?t.toLocaleUpperCase("ro"):style.textTransform==="lowercase"?t.toLocaleLowerCase("ro"):t;
+      const spacing=parseFloat(style.letterSpacing)||0;
+      const underline=style.textDecorationLine.includes("underline")||!!el.closest(".text-link,.music-credit a");
+      function drawPiece(start,end,piece,under){
+        range.setStart(node,start);range.setEnd(node,end);
+        const rs=Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0);
+        if(rs.length!==1){
+          if(end-start>1)for(let i=start;i<end;i++)if(!/\s/.test(value[i]))drawPiece(i,i+1,value[i],false);
+          return;
+        }
+        const b=rel(rs[0]);
+        if(b.y+b.h<0||b.y>H||b.x+b.w<0||b.x>W)return;
+        const t=transformText(piece);
+        const metrics=ctx.measureText(t);
+        const asc=metrics.fontBoundingBoxAscent||fontSize*.8, desc=metrics.fontBoundingBoxDescent||fontSize*.2;
+        const baseline=b.y+(b.h-asc-desc)/2+asc;
+        ctx.fillText(t,b.x,baseline,Math.max(0.5,b.w));
+        if(under){ctx.save();ctx.strokeStyle=style.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(b.x,baseline+3);ctx.lineTo(b.x+b.w,baseline+3);ctx.stroke();ctx.restore();}
+      }
+      const words=/\S+/gu;
+      for(const token of value.matchAll(words)){
+        if(Math.abs(spacing)>.25){
+          let k=token.index;for(const letter of token[0]){drawPiece(k,k+letter.length,letter,false);k+=letter.length;}
+        }else drawPiece(token.index,token.index+token[0].length,token[0],underline);
+      }
+    }
+    range.detach();ctx.restore();
+    const data=canvas.toDataURL("image/jpeg",.94);
+    let layer=painted.get(section);
+    if(!layer){
+      layer=document.createElement("img");layer.className="light-paper-image";layer.alt="";layer.setAttribute("aria-hidden","true");layer.hidden=true;
+      section.appendChild(layer);painted.set(section,layer);
+    }
+    layer.onload=()=>{
+      layer.hidden=false;
+      if(section.id==="confirmare")root.classList.add("light-paper-painted");
+    };
+    layer.src=data;
+  }
+  function queue(section){
+    if(main.hidden)return;
+    if(section)pending.add(section);else sections.forEach(s=>pending.add(s));
+    if(!frame)frame=requestAnimationFrame(()=>{
+      frame=0;const work=Array.from(pending);pending.clear();
+      for(const s of work){try{paint(s);}catch(error){
+        // Failure must never obstruct access to the original live invitation.
+        const layer=painted.get(s);if(layer)layer.hidden=true;
+      }}
+    });
+  }
+  // Existing HTML remains the source of truth for RSVP and the countdown.
+  new MutationObserver(()=>{if(!main.hidden)queue();}).observe(main,{attributes:true,attributeFilter:["hidden"]});
+  if("ResizeObserver" in window){
+    const observer=new ResizeObserver(entries=>entries.forEach(entry=>queue(entry.target)));
+    sections.forEach(s=>observer.observe(s));
+  }else window.addEventListener("resize",()=>queue(),{passive:true});
+  for(const image of main.querySelectorAll("img"))if(!image.complete)image.addEventListener("load",()=>queue(image.closest("section,footer")),{once:true});
+  if(document.fonts?.ready)document.fonts.ready.then(()=>queue());
+  form.addEventListener("change",()=>queue(document.getElementById("confirmare")));
+  new MutationObserver(()=>queue(document.getElementById("confirmare"))).observe(form,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","disabled","class","aria-checked"]});
+  const countdown=document.getElementById("countdown").closest("section");
+  setInterval(()=>{
+    if(main.hidden)return;
+    const b=countdown.getBoundingClientRect();
+    if(b.bottom>0&&b.top<innerHeight)queue(countdown);
+  },1000);
+  window.addEventListener("scroll",()=>{
+    if(main.hidden)return;
+    const b=countdown.getBoundingClientRect();
+    if(b.bottom>0&&b.top<innerHeight&&!painted.has(countdown))queue(countdown);
+  },{passive:true});
+  queue();
 })();
 
 </script>
