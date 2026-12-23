@@ -1,0 +1,13 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Lera Dima//Invitatie Nunta//RO
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:lera-dima-20271105@invitation
+DTSTAMP:20261223T000000Z
+DTSTART:20271105T153000Z
+SUMMARY:Nunta Lera & Dima
+LOCATION:Villa Garden\, Bulevardul Decebal 16\, Chișinău
+DESCRIPTION:Vă așteptăm cu drag la nunta noastră!
+END:VEVENT
+END:VCALENDAR
